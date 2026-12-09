@@ -73,7 +73,7 @@ jobs:
             -d "host=ps1-batch-more-files.2bd.net"
           echo ""
 
-      - name: Update DNS IP 2
+      - name: Update DNS IP
         env:
           DNS_API_KEY: ${{ secrets.KEY }}
         run: |
