@@ -53,7 +53,6 @@ jobs:
         with:
           name: extra-files
           path: ./files
-      
 
   deploy:
     needs: build
@@ -64,3 +63,42 @@ jobs:
     steps:
       - name: Deploy
         uses: actions/deploy-pages@v4
+
+      - name: Update DNS IP
+        env:
+          DNS_API_KEY: ${{ secrets.KEY }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://api.dnsexit.com/dns/ud/?apikey=${DNS_API_KEY}" \
+            -d "host=ps1-batch-more-files.2bd.net"
+          echo ""
+
+      - name: Update DNS IP 2
+        env:
+          DNS_API_KEY: ${{ secrets.KEY }}
+        run: |
+          #!/bin/bash
+
+          # Set curl command to update the IP
+          command="curl https://api.dnsexit.com/dns/ud/?apikey=${DNS_API_KEY} -d host=ps1-batch-more-files.2bd.net"
+
+          if [ -d "/var/log" ]; then
+           command="$command >> /var/log/ipupdate.log"
+          fi
+
+          # Get the existing crontab content
+          existing_crontab=$(crontab -l 2>/dev/null)
+
+          # Check if the command is already in crontab
+          if [[ $existing_crontab == *"$command"* ]]; then
+              echo "Scheduled job already exists in crontab."
+          else
+              # Add the scheduled job to the existing crontab content
+              new_crontab="${existing_crontab}
+          */12 * * * * $command"
+           sleep 10
+              # Install the modified crontab
+              echo "$new_crontab" | crontab -
+              echo 'The following job has been added to crontab. You may use command "crontab -l" to view the job'
+              crontab -l | grep curl
+          fi
