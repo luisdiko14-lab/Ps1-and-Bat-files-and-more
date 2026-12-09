@@ -50,48 +50,85 @@ jobs:
           Write-Host ("PowerShell syntax checked: {0}" -f $psFiles.Count)
           if ($psErrors.Count -gt 0) {
             $psErrors | ForEach-Object { Write-Host ("ERROR: " + $_) }
+            Write-Warning ("Found {0} PowerShell syntax error(s) across the repository." -f $psErrors.Count)
             throw ("Found {0} PowerShell syntax error(s) across the repository." -f $psErrors.Count)
           }
 
       - name: Validate Python syntax in every tracked Python file
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
+          $ErrorActionPreference = 'Continue'
           $files = @(git ls-files | Where-Object { [IO.Path]::GetExtension($_).ToLowerInvariant() -eq '.py' })
+          $pyErrors = @()
           foreach ($file in $files) {
-            python -m py_compile "$file"
-            if ($LASTEXITCODE -ne 0) { throw "Python syntax check failed: $file" }
+            $output = python -m py_compile "$file" 2>&1
+            if ($LASTEXITCODE -ne 0) {
+              $pyErrors += $file
+              Write-Host ("ERROR: {0}" -f $file)
+              $output | ForEach-Object { Write-Host ("  {0}" -f $_) }
+            }
           }
           Write-Host ("Python syntax checked: {0}" -f $files.Count)
+          if ($pyErrors.Count -gt 0) {
+            Write-Warning ("Found {0} Python syntax error(s): {1}" -f $pyErrors.Count,($pyErrors -join ', '))
+            $ErrorActionPreference = 'Stop'
+            throw ("Found {0} Python syntax error(s) across the repository." -f $pyErrors.Count)
+          }
 
       - name: Validate JavaScript syntax in every tracked JS file
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
+          $ErrorActionPreference = 'Continue'
           $files = @(git ls-files | Where-Object { [IO.Path]::GetExtension($_).ToLowerInvariant() -in @('.js','.mjs','.cjs') })
+          $jsErrors = @()
           foreach ($file in $files) {
             # Parse through stdin as an ES module so import/export files are checked
             # correctly even when they live outside a package.json with type=module.
-            Get-Content -LiteralPath $file -Raw | node --check --input-type=module
-            if ($LASTEXITCODE -ne 0) { throw "JavaScript syntax check failed: $file" }
+            $output = Get-Content -LiteralPath $file -Raw | node --check --input-type=module 2>&1
+            if ($LASTEXITCODE -ne 0) {
+              $jsErrors += $file
+              Write-Host ("ERROR: {0}" -f $file)
+              $output | ForEach-Object { Write-Host ("  {0}" -f $_) }
+            }
           }
           Write-Host ("JavaScript syntax checked: {0}" -f $files.Count)
+          if ($jsErrors.Count -gt 0) {
+            Write-Warning ("Found {0} JavaScript syntax error(s): {1}" -f $jsErrors.Count,($jsErrors -join ', '))
+            $ErrorActionPreference = 'Stop'
+            throw ("Found {0} JavaScript syntax error(s) across the repository." -f $jsErrors.Count)
+          }
 
       - name: Validate shell and Ruby syntax
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
+          $ErrorActionPreference = 'Continue'
           $shellFiles = @(git ls-files | Where-Object { [IO.Path]::GetExtension($_).ToLowerInvariant() -in @('.sh','.bash') })
+          $shellErrors = @()
           foreach ($file in $shellFiles) {
-            bash -n "$file"
-            if ($LASTEXITCODE -ne 0) { throw "Shell syntax check failed: $file" }
+            $output = bash -n "$file" 2>&1
+            if ($LASTEXITCODE -ne 0) {
+              $shellErrors += $file
+              Write-Host ("ERROR: {0}" -f $file)
+              $output | ForEach-Object { Write-Host ("  {0}" -f $_) }
+            }
           }
           $rubyFiles = @(git ls-files | Where-Object { [IO.Path]::GetExtension($_).ToLowerInvariant() -eq '.rb' })
+          $rubyErrors = @()
           foreach ($file in $rubyFiles) {
-            ruby -c "$file"
-            if ($LASTEXITCODE -ne 0) { throw "Ruby syntax check failed: $file" }
+            $output = ruby -c "$file" 2>&1
+            if ($LASTEXITCODE -ne 0) {
+              $rubyErrors += $file
+              Write-Host ("ERROR: {0}" -f $file)
+              $output | ForEach-Object { Write-Host ("  {0}" -f $_) }
+            }
           }
           Write-Host ("Shell syntax checked: {0}; Ruby syntax checked: {1}" -f $shellFiles.Count,$rubyFiles.Count)
+          $allErrors = @($shellErrors) + @($rubyErrors)
+          if ($allErrors.Count -gt 0) {
+            Write-Warning ("Found {0} shell/Ruby syntax error(s): {1}" -f $allErrors.Count,($allErrors -join ', '))
+            $ErrorActionPreference = 'Stop'
+            throw ("Found {0} shell/Ruby syntax error(s) across the repository ({1} shell, {2} Ruby)." -f $allErrors.Count,$shellErrors.Count,$rubyErrors.Count)
+          }
 
       - name: Inspect every Batch, CMD, VBScript and WSF file
         shell: pwsh
@@ -107,7 +144,10 @@ jobs:
             }
           }
           Write-Host ("Batch/CMD/VBS/WSF files inspected: {0}" -f $files.Count)
-          if ($invalid.Count -gt 0) { throw ("Invalid script files: " + ($invalid -join ', ')) }
+          if ($invalid.Count -gt 0) {
+            Write-Warning ("Found {0} invalid Batch/CMD/VBS/WSF file(s): {1}" -f $invalid.Count,($invalid -join ', '))
+            throw ("Invalid script files: " + ($invalid -join ', '))
+          }
 
       - name: Run explicitly CI-safe Windows scripts across the repository
         shell: pwsh
