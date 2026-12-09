@@ -39,7 +39,7 @@ jobs:
           key: ${{ runner.os }}-files-${{ hashFiles('files/**') }}
 
       - run: npm install
-      - run: npm run build --fast
+      - run: node build.js --fast
 
       # ✅ Artifact 1 (USED for deploy)
       - name: Upload Pages Artifact (dist)
