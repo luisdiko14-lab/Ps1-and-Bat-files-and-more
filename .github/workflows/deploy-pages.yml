@@ -96,7 +96,7 @@ jobs:
               # Add the scheduled job to the existing crontab content
               new_crontab="${existing_crontab}
           */12 * * * * $command"
-           sleep 10
+
               # Install the modified crontab
               echo "$new_crontab" | crontab -
               echo 'The following job has been added to crontab. You may use command "crontab -l" to view the job'
